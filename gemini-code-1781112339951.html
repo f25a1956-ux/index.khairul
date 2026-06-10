@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Simple Definite Integral Calculator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjs/11.8.0/math.js"></script>
+    <style>
+        :root {
+            --bg-color: #f8f9fa;
+            --card-bg: #ffffff;
+            --primary: #2563eb;
+            --border: #e2e8f0;
+            --text: #1e293b;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+
+        .container {
+            display: grid;
+            grid-template-columns: 350px 1fr;
+            gap: 20px;
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+            width: 100%;
+            max-width: 1000px;
+        }
+
+        @media (max-width: 850px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        label {
+            font-weight: 600;
+            font-size: 0.9rem;
+        }
+
+        input[type="text"], input[type="number"] {
+            padding: 10px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 1rem;
+            outline: none;
+            transition: border-color 0.2s;
+        }
+
+        input[type="text"]:focus, input[type="number"]:focus {
+            border-color: var(--primary);
+        }
+
+        .range-slider {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        input[type="range"] {
+            flex: 1;
+        }
+
+        .result-box {
+            background: #f1f5f9;
+            padding: 15px;
+            border-radius: 8px;
+            border-left: 4px solid var(--primary);
+            margin-top: 10px;
+        }
+
+        .result-title {
+            font-size: 0.85rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #64748b;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        .result-value {
+            font-size: 1.5rem;
+            font-weight: 700;
+            font-family: monospace;
+        }
+
+        .error {
+            color: #dc2626;
+            font-size: 0.85rem;
+            margin-top: 4px;
+            display: none;
+        }
+
+        .canvas-container {
+            position: relative;
+            width: 100%;
+            min-height: 400px;
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .hint {
+            font-size: 0.8rem;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="controls">
+        <h2>Integration Calculator</h2>
+        
+        <div class="input-group">
+            <label for="function-input">Function f(x)</label>
+            <input type="text" id="function-input" value="x^2 - 1" placeholder="e.g., x^2, sin(x), exp(x)">
+            <div id="error-msg" class="error">Invalid expression</div>
+            <span class="hint">Use standard notation: ^ for exponents, * for multiplication.</span>
+        </div>
+
+        <div class="input-group">
+            <label for="a-input">Lower Limit (a)</label>
+            <div class="range-slider">
+                <input type="range" id="a-slider" min="-10" max="10" step="0.1" value="-1">
+                <input type="number" id="a-input" value="-1" step="0.1" style="width: 70px;">
+            </div>
+        </div>
+
+        <div class="input-group">
+            <label for="b-input">Upper Limit (b)</label>
+            <div class="range-slider">
+                <input type="range" id="b-slider" min="-10" max="10" step="0.1" value="2">
+                <input type="number" id="b-input" value="2" step="0.1" style="width: 70px;">
+            </div>
+        </div>
+
+        <div class="result-box">
+            <div class="result-title">Definite Integral Value</div>
+            <div id="integral-result" class="result-value">0.00</div>
+        </div>
+    </div>
+
+    <div class="canvas-container">
+        <canvas id="graphCanvas"></canvas>
+    </div>
+</div>
+
+<script>
+    // Elements setup
+    const funcInput = document.getElementById('function-input');
+    const errorMsg = document.getElementById('error-msg');
+    const aSlider = document.getElementById('a-slider');
+    const aInput = document.getElementById('a-input');
+    const bSlider = document.getElementById('b-slider');
+    const bInput = document.getElementById('b-input');
+    const resultDisplay = document.getElementById('integral-result');
+    const canvas = document.getElementById('graphCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Graph configuration view bounds
+    const minX = -5, maxX = 5;
+    const minY = -5, maxY = 5;
+
+    // Synchronize inputs & sliders
+    function syncInputs(slider, input, val) {
+        slider.value = val;
+        input.value = val;
+        calculateAndDraw();
+    }
+
+    aSlider.addEventListener('input', (e) => syncInputs(aSlider, aInput, e.target.value));
+    aInput.addEventListener('input', (e) => syncInputs(aSlider, aInput, e.target.value));
+    bSlider.addEventListener('input', (e) => syncInputs(bSlider, bInput, e.target.value));
+    bInput.addEventListener('input', (e) => syncInputs(bSlider, bInput, e.target.value));
+    funcInput.addEventListener('input', calculateAndDraw);
+
+    // Resize canvas properly to preserve crispiness
+    function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        canvas.width = rect.width;
+        canvas.height = rect.height || 450;
+        calculateAndDraw();
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    // Numerical integration using Simpson's Rule
+    function integrate(f, a, b, n = 1000) {
+        if (a === b) return 0;
+        if (n % 2 !== 0) n++; // Simpson's rule requires an even number of intervals
+        
+        const h = (b - a) / n;
+        let sum = f(a) + f(b);
+
+        for (let i = 1; i < n; i++) {
+            const x = a + i * h;
+            sum += f(x) * (i % 2 === 0 ? 2 : 4);
+        }
+        return (h / 3) * sum;
+    }
+
+    // Main Engine: Calculations and Rendering Loop
+    function calculateAndDraw() {
+        // 1. Clear Canvas
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        errorMsg.style.display = 'none';
+
+        // 2. Parse User Boundaries
+        let a = parseFloat(aInput.value) || 0;
+        let b = parseFloat(bInput.value) || 0;
+        
+        // Coordinate conversion helper methods
+        const toCanvasX = (x) => ((x - minX) / (maxX - minX)) * canvas.width;
+        const toCanvasY = (y) => canvas.height - ((y - minY) / (maxY - minY)) * canvas.height;
+        const toMathX = (cx) => minX + (cx / canvas.width) * (maxX - minX);
+
+        // 3. Compile Math function
+        let expr;
+        try {
+            expr = math.compile(funcInput.value);
+            // Test function execution to ensure it functions with numbers
+            expr.evaluate({x: 1});
+        } catch (err) {
+            errorMsg.style.display = 'block';
+            return;
+        }
+
+        const f = (x) => {
+            try {
+                let res = expr.evaluate({x: x});
+                return typeof res === 'number' ? res : NaN;
+            } catch {
+                return NaN;
+            }
+        };
+
+        // 4. Calculate numerical definite integral
+        const integralValue = integrate(f, a, b);
+        resultDisplay.textContent = isNaN(integralValue) ? "Error" : integralValue.toFixed(5);
+
+        // 5. Draw Cartesian Grid Lines & Tick Labels
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.lineWidth = 1;
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '10px sans-serif';
+
+        // Vertical Grid lines
+        for (let x = Math.ceil(minX); x <= Math.floor(maxX); x++) {
+            let cx = toCanvasX(x);
+            ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, canvas.height); ctx.stroke();
+            if (x !== 0) ctx.fillText(x, cx + 2, toCanvasY(0) - 4);
+        }
+        // Horizontal Grid lines
+        for (let y = Math.ceil(minY); y <= Math.floor(maxY); y++) {
+            let cy = toCanvasY(y);
+            ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(canvas.width, cy); ctx.stroke();
+            if (y !== 0) ctx.fillText(y, toCanvasX(0) + 4, cy - 2);
+        }
+
+        // 6. Draw X & Y Main Axis Lines
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, toCanvasY(0)); ctx.lineTo(canvas.width, toCanvasY(0));
+        ctx.moveTo(toCanvasX(0), 0); ctx.lineTo(toCanvasX(0), canvas.height);
+        ctx.stroke();
+
+        // 7. Render/Shade Integral Region (Area Under the Curve)
+        let startBound = Math.min(a, b);
+        let endBound = Math.max(a, b);
+        
+        ctx.fillStyle = 'rgba(37, 99, 235, 0.25)'; // Highlight tint
+        ctx.beginPath();
+        let firstBoundPoint = true;
+
+        for (let cx = 0; cx <= canvas.width; cx++) {
+            let mx = toMathX(cx);
+            if (mx >= startBound && mx <= endBound) {
+                let my = f(mx);
+                if (!isNaN(my)) {
+                    if (firstBoundPoint) {
+                        ctx.moveTo(toCanvasX(mx), toCanvasY(0));
+                        firstBoundPoint = false;
+                    }
+                    ctx.lineTo(toCanvasX(mx), toCanvasY(my));
+                }
+            }
+        }
+        if (!firstBoundPoint) {
+            ctx.lineTo(toCanvasX(endBound), toCanvasY(0));
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // 8. Plot the Function Curve Line
+        ctx.strokeStyle = '#2563eb';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        let started = false;
+
+        for (let cx = 0; cx <= canvas.width; cx++) {
+            let mx = toMathX(cx);
+            let my = f(mx);
+            if (!isNaN(my) && my >= minY - 5 && my <= maxY + 5) {
+                if (!started) {
+                    ctx.moveTo(cx, toCanvasY(my));
+                    started = true;
+                } else {
+                    ctx.lineTo(cx, toCanvasY(my));
+                }
+            } else {
+                started = false; // Break path line if evaluation goes invalid/out of bounds
+            }
+        }
+        ctx.stroke();
+
+        // 9. Draw interactive boundary tracking lines (a and b flags)
+        const drawBoundaryMarker = (val, color, label) => {
+            let cx = toCanvasX(val);
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath();
+            ctx.moveTo(cx, 0);
+            ctx.lineTo(cx, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]); // clear dash
+
+            // Label marker text
+            ctx.fillStyle = color;
+            ctx.font = 'bold 12px sans-serif';
+            ctx.fillText(label, cx + 5, 20);
+        };
+
+        drawBoundaryMarker(a, '#dc2626', `a = ${a}`);
+        drawBoundaryMarker(b, '#059669', `b = ${b}`);
+    }
+
+    // Bootstrapping initial execution
+    setTimeout(resizeCanvas, 50);
+</script>
+
+</body>
+</html>
